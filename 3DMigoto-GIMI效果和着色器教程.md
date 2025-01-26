@@ -23,7 +23,7 @@
 ### 重要提示
 
 默认情况下，我已经禁用了GIMI导出着色器的功能，因为它们可能会干扰模组的正常运行。您可以通过确保`d3dx.ini`文件中的`marking_actions`行包含`hlsl`和`asm`来重新启用此功能。
-![image](https://github.com/user-attachments/assets/74c638c3-7fe6-42a7-aef3-a5a6e54a3403)
+![image](https://user-images.githubusercontent.com/107697535/211983955-7a13e1a0-542e-435f-ab67-aa5e78031bd7.PNG)
 
 此外，如果您在尝试本教程中的内容后遇到模组问题，请尝试清空`ShaderFixes`文件夹——有时导出的着色器可能会导致某些模组无法正常工作。
 
