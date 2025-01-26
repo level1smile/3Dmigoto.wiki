@@ -254,18 +254,247 @@ o0 = float4(0.5, 1.0, 1.0, 1.0); // 创建鲑鱼粉色 (RGBA)
 
 ### 17. 构建一个 `.ini` 文件来选择性地应用效果
 
-接下来，我们构建一个 `.ini` 文件，用于选择性地应用效果。我们定义一个名为 `$ActiveCharacter` 的变量，并在每一帧开始时（`[Present]` 每帧运行一次）将其设置为 0。只有当迪卢克出场时，即匹配到 `VB` 哈希时，才会将该值设置为 1：
+接下来，我们构建一个 `.ini` 文件，用于选择性地应用效果。定义一个名为 `$ActiveCharacter` 的变量，并在每一帧开始时（`[Present]` 每帧运行一次）将其设置为 0。只有当迪卢克出场时，即匹配到 `VB` 哈希时，才会将该值设置为 1：
 
 ```ini
-[Present]
-$ActiveCharacter = 0
+[Constants]
+global $ActiveCharacter
 
-; Check if Diluc's VB hash is matched
-If $VBHash == "56159d74"
-    $ActiveCharacter = 1
-EndIf
+[Present]
+post $ActiveCharacter = 0
+
+[TextureOverrideDilucVB]
+hash = 56159d74
+match_priority = 1
+$ActiveCharacter = 1
 ```
 
-这个 `.ini` 文件的作用是检查当前是否是迪卢克出场，如果是，则将 `$ActiveCharacter` 设置为 1，否则保持为 0。这样，只有当迪卢克出场时，特定的效果才会被应用。
+这里的 `match_priority` 是为了确保此效果不会干扰任何加载的迪卢克模组——如果你是作为模组的一部分添加这个效果而不是单独添加，则不需要包含它。
 
+### 18. 隔离着色器的方法
+
+有两种方法可以隔离着色器。其中比较简单的方法是直接定义一个自定义着色器并执行替换，然后创建一个 `shaderoverride` 并仅在迪卢克是当前角色时运行自定义着色器：
+
+```ini
+[ShaderOverrideDilucFlame]
+hash = 4d4da8a4cbe1149a
+if $ActiveCharacter == 1
+ run = CustomShaderDilucFlame
+endif
+
+[CustomShaderDilucFlame]
+ps = 4d4da8a4cbe1149a-ps_replace.txt
+handling = skip
+drawindexed = auto
+```
+
+这种方法通常有效，但有时3dmigoto不能正确编译通过这种方式处理的`hlsl`代码，导致错误。此外，它也不适用于`asm`。优点是着色器可以与模组的其他部分一起打包在模组文件夹中，并且如果另一个模组尝试修改相同的着色器，也不会产生冲突。
+
+另一种方法是向着色器传递一个自定义变量，并且仅在变量匹配时执行效果。下一节会详细讲解这一点，但基本上你希望每个着色器都有这样的部分：
+
+```ini
+[ShaderOverrideDilucFlame]
+hash = 0fa220b5adced192
+x160 = $ActiveCharacter
+```
+
+然后在着色器中定义一个新的常量：
+
+![在着色器中定义新常量](https://user-images.githubusercontent.com/107697535/211988660-d2ffb89b-67bc-4583-afc3-3b5bd6270230.png)
+
+并且仅在该常量等于1时执行效果（例如，角色出现在屏幕上）：
+
+![根据常量值执行效果](https://user-images.githubusercontent.com/107697535/211988744-da6a9f46-aa2c-4dc9-8050-7d225adb241e.png)
+
+这样，迪卢克保留了效果：
+
+![迪卢克的效果](https://user-images.githubusercontent.com/107697535/211988793-72e1a43c-25e5-4b4a-b024-2a2aae0d99ee.png)
+
+而胡桃的效果则恢复正常：
+
+![胡桃的效果](https://user-images.githubusercontent.com/107697535/211988856-0cb0690a-b65f-4db7-96e3-75e0f04dfde5.png)
+
+动态效果展示（我留了一些效果为红色以作对比）：
+
+[视频链接](https://user-images.githubusercontent.com/107697535/212006132-08528c9c-2069-451c-9d78-bd1737768bb4.mp4)
+
+---
+
+### 通过.ini文件向着色器传递自定义值（循环颜色）
+
+在这一部分，我将展示如何从`.ini`文件加载自定义值到着色器中，并且如何使用这些值来创建在多种颜色之间循环的效果。此外，我还将展示如何找到控制发光效果的部分，这比仅仅改变颜色要更具挑战性。
+
+#### 难度：中级到高级
+
+本节内容适合那些已经阅读了前一部分并且至少对`.ini`文件和着色器有一些基本了解的读者（例如，知道如何打开它们，并且至少大致理解不同的部分）。具备基本的编程知识会有帮助。
+
+### 步骤1：收集着色器哈希值
+
+首先，我们开始收集钟离柱子的着色器哈希值：
+
+![收集哈希值](https://user-images.githubusercontent.com/107697535/211990319-6809dcff-aa24-46de-8d50-56e21511f384.png)
+
+与迪卢克不同，这个哈希值不会使整个柱子消失——只是纹理会消失。这是因为它是用多个着色器绘制的，所以即使我们跳过一个部分，物体的其他部分仍然会被绘制（在这种情况下，柱子的轮廓仍然存在）。
+
+在这个例子中，哈希值是`4c99fec14dca7797`——按`3`键将着色器转储到ShaderFixes中。
+
+我们的最终目标是改变黄色几何效果的颜色，同时保持其他部分不变。
+
+![黄色几何效果](https://user-images.githubusercontent.com/107697535/211990446-34c57fcf-fb0a-495a-adf0-4c3834236f0f.png)
+
+### 步骤2：分析着色器结构
+
+打开着色器后，我们可以看到它比之前的更复杂，有9个输入和6个输出。这是因为该着色器负责执行多项任务，如绘制纹理、处理发光、计算阴影等。
+
+![着色器结构](https://user-images.githubusercontent.com/107697535/211990505-a83e9b5d-e53f-4d81-8bf1-4b88224c4b3f.png)
+
+我们首先尝试之前的方法——将每个输出设置为常量以了解它们控制的内容。
+
+### 步骤3：确定各个输出的作用
+
+- `o0`似乎与轮廓有关，使其变粗或变细（虽然有点难以看到，但可以使用`F9`键在修改前后切换查看）：
+
+  ![o0控制轮廓](https://user-images.githubusercontent.com/107697535/211990621-0a6ae9bb-00d8-4da2-b533-bc49e373b2d4.png)
+
+- `o1.xyz`似乎像以前一样对应于RGB颜色，而`w`似乎控制亮度：
+
+  ![o1控制颜色和亮度](https://user-images.githubusercontent.com/107697535/211990706-ae3443bf-e591-49a0-a071-6725d806bb0e.png)
+  ![o1.w控制亮度](https://user-images.githubusercontent.com/107697535/211990739-c4ebdbbe-de56-4f48-a223-6f3dba5c59ce.png)
+
+- `o2`也似乎控制颜色：
+
+  ![o2控制颜色](https://user-images.githubusercontent.com/107697535/211990811-c07390a1-2d01-4d98-b220-8914a03b2b34.png)
+
+- `o3`到`o5`尚不清楚，但似乎影响线条的粗细。
+
+然而，您可能已经注意到一个问题——所有这些选项都会改变整个柱子的颜色，而不仅仅是黄色的几何线！我们必须深入挖掘以找到哪里处理了这一点。
+
+### 4. 着色器中的重要符号解释
+
+在深入之前，让我们详细解释一下着色器中最重要的符号：
+
+- `v0`, `v1`, `v2` 等：这些是从vb文件加载的输入数据，包括顶点位置、顶点颜色（与纹理颜色不同！）、UV映射、混合权重等。
+- `o0`, `o1`, `o2` 等：这些是输出目标，是实际绘制到屏幕上的内容（或在顶点着色器`VS`的情况下，传递给像素着色器`PS`的内容）。
+- `t0`, `t1`, `t2` 等：这些是纹理，通常是dds纹理，但在某些情况下也可以是缓冲区。当你在.ini文件中看到`ps-t0`, `vs-t0`, `ps-t1`, `vs-t1`等时，这就是它们对应的含义。
+- `r0`, `r1`, `r2` 等：这些是寄存器，是着色器用来存储计算结果的临时变量。
+- `cb0`, `cb1`, `cb2` 等：这些是常量缓冲区，是由游戏传递给着色器的表示当前游戏状态的值，如物体的全局位置或自游戏开始以来的时间。
+
+有了这些信息，我们可以专注于我们感兴趣的代码部分，而不需要理解全部200多行代码。
+
+### 钟离柱子的发光效果
+
+我们感兴趣的是钟离柱子的发光效果。查看柱子的纹理，我们可以看到漫反射纹理包含在alpha层之上的发光部分，并且加载在槽0中（这是从柱子的hash.json中的第一个哈希，或者通过查看创建的模组并看到漫反射作为`ps-t0`加载）：
+
+![漫反射纹理](https://user-images.githubusercontent.com/107697535/211991323-68087da3-c621-4238-a994-50e3859837a5.png)
+![漫反射纹理细节](https://user-images.githubusercontent.com/107697535/211991357-5a0c0cee-eb64-410c-875f-db1576e107b9.png)
+
+因此，我们对任何涉及变量`t0`的部分感兴趣，该变量对应于漫反射纹理。特别是，我们最感兴趣的是任何涉及w组件的部分，因为那代表了发光部分。
+
+### 5. 查找和修改发光部分的代码
+
+`t0`在着色器中加载了两次：一次在大约第100行加载到变量`r2`中：
+
+![加载到r2](https://user-images.githubusercontent.com/107697535/211991507-ed958308-a38f-40dc-a056-5d663f389052.png)
+
+另一次在大约第235行加载到变量`r0`中：
+
+![加载到r0](https://user-images.githubusercontent.com/107697535/211991578-04bb9823-8bb5-4523-a0f5-2b81e4f32502.png)
+
+有两种方法可以判断哪个是正确的：阅读代码或实验每个选项。例如，将`r2.x`设置为常量：
+
+![设置r2.x为常量](https://user-images.githubusercontent.com/107697535/211991690-68c079f5-5111-4b09-90ae-e7120338b791.png)
+
+这会将柱子变成绿色，但保留几何效应不变：
+
+![柱子变绿](https://user-images.githubusercontent.com/107697535/211991731-c2bbb878-2a7b-401d-8d79-0020e46e92e5.png)
+
+所以我们应该关注第二个块。颜色最有可能由具有三个分量的变量表示（每个颜色通道一个），最近的一个是三行以下出现的`r1`：
+
+![r1变量](https://user-images.githubusercontent.com/107697535/211991835-9983b92e-4ee2-4541-b546-2a5a9a560ed8.png)
+
+如果我们在这里将`r1.x`设置为1：
+
+![设置r1.x为1](https://user-images.githubusercontent.com/107697535/211991910-4e13e1e6-ac7c-4b7d-879e-305903c5632a.png)
+
+我们得到：
+
+![成功设置颜色](https://user-images.githubusercontent.com/107697535/211991957-54261de6-263f-491b-bfa9-e1cdd4bf7ffd.png)
+
+成功！这个`r1`值控制了柱子发光的RGB（我们将红色分量设置为0）。
+
+注意：这并不意味着`r1`在代码的所有地方都负责柱子发光的颜色，只是它在这个特定时间点上持有柱子发光。寄存器值在进行计算时会被着色器重用，所以每个寄存器所代表的“意义”可能会从一行到另一行发生变化，不像输入和输出那样固定。
+
+### 6. 向着色器传递自定义颜色值
+
+为了使颜色可以根据需要变化，可以从`.ini`文件向着色器传递自定义值。首先，在文件顶部附近定义你想要使用的变量（这里选择了180，但实际上应选择大于100的数字以避免与游戏中使用的变量冲突）：
+
+![定义变量](https://user-images.githubusercontent.com/107697535/211992100-bce019e7-bf54-442e-a4b3-52f856352fb4.png)
+
+接下来，在我们找到的`t0`行下方设置R、G和B：
+
+![设置颜色分量](https://user-images.githubusercontent.com/107697535/211992193-e24ab261-b997-4cb7-9a9c-59e02a9bff5f.png)
+
+注意：`r1`有`x`、`z`和`w`分量而不是`x`、`y`和`z`分量，但它们仍然对应于RGB，只是字母不同。
+
+最后，在`.ini`文件中，每当看到柱子的`IB`时，我们设置这三个值：
+
+![设置.ini文件中的值](https://user-images.githubusercontent.com/107697535/211992258-b40caa68-9a4e-4d16-bfd6-63b60ad8e7b5.png)
+
+你可以通过使用小键盘`7`/`8`循环直到找到使柱子消失的那个，或者通过查看hash.json来找到柱子的`IB`：
+
+![找到柱子的IB](https://user-images.githubusercontent.com/107697535/211992424-ddbab70d-4fdd-42e8-996b-4c8cde2337f3.png)
+
+成功！我们将线条设置为红色：
+
+![设置为红色](https://user-images.githubusercontent.com/107697535/211992488-bc79ec9e-2155-4142-8b00-89cd264c6308.png)
+
+只需更改.ini文件中的值，就可以将其设置为其他颜色；这将设置为紫色：
+
+![设置为紫色](https://user-images.githubusercontent.com/107697535/211992526-3ad6084c-60b6-402d-b265-d59e9aa09757.png)
+
+![紫色效果](https://user-images.githubusercontent.com/107697535/211992599-f58f70da-1ebb-41c5-8f1f-bf0f690a1c5d.png)
+
+然而，需要注意的是，这并不是完美的——我们失去了动画效果以换取自定义颜色。在本教程的最后一节中，我将介绍如何实现动画效果。
+
+### 7. 自动循环颜色
+
+我们可以做得更多。一种颜色很棒，但如果能让它自动循环呢？3dmigoto有一个特殊的变量`time`，它表示自游戏开始以来经过的秒数。我们可以用它来随着时间自动循环颜色：
+
+```ini
+[TextureOverridePillarIB]
+hash = 34e18b4f
+```
+
+接下来，我们可以利用`time`变量来实现颜色的自动循环。假设我们希望每种颜色持续一定时间，可以通过以下方式实现：
+
+```ini
+[ShaderOverridePillarFlame]
+hash = 4c99fec14dca7797
+if $ActiveCharacter == 1
+ run = CustomShaderPillarFlame
+endif
+
+[CustomShaderPillarFlame]
+ps = custom_shader.ps
+handling = skip
+drawindexed = auto
+
+; 在shader中使用time变量
+float time = GetTime();
+float cycleDuration = 5.0; // 每种颜色持续5秒
+float t = fmod(time, cycleDuration * 3) / cycleDuration; // 计算当前时间在循环周期中的比例
+
+if (t < 1.0) {
+    // 第一段：红色
+    o1.rgb = float3(1.0, 0.0, 0.0);
+} else if (t < 2.0) {
+    // 第二段：绿色
+    o1.rgb = float3(0.0, 1.0, 0.0);
+} else {
+    // 第三段：蓝色
+    o1.rgb = float3(0.0, 0.0, 1.0);
+}
+```
+
+这样，我们就可以让柱子的发光颜色每隔5秒自动切换一次，依次显示红色、绿色和蓝色。
 
