@@ -11,7 +11,7 @@
 
 首先，我们开始收集钟离柱子的着色器哈希值：
 
-![image](https://user-images.githubusercontent.com/107697535/211990319-6809dcff-aa24-46de-8d50-56e21511f384.png)
+![收集哈希值](https://user-images.githubusercontent.com/107697535/211990319-6809dcff-aa24-46de-8d50-56e21511f384.png)
 
 与迪卢克不同，这个哈希值不会使整个柱子消失——只是纹理会消失。这是因为它是用多个着色器绘制的，所以即使我们跳过一个部分，物体的其他部分仍然会被绘制（在这种情况下，柱子的轮廓仍然存在）。
 
@@ -19,13 +19,13 @@
 
 我们的最终目标是改变黄色几何效果的颜色，同时保持其他部分不变。
 
-![image](https://user-images.githubusercontent.com/107697535/211990446-34c57fcf-fb0a-495a-adf0-4c3834236f0f.png)
+![黄色几何效果](https://user-images.githubusercontent.com/107697535/211990446-34c57fcf-fb0a-495a-adf0-4c3834236f0f.png)
 
 ### 步骤2：分析着色器结构
 
 打开着色器后，我们可以看到它比之前的更复杂，有9个输入和6个输出。这是因为该着色器负责执行多项任务，如绘制纹理、处理发光、计算阴影等。
 
-![image](https://user-images.githubusercontent.com/107697535/211990505-a83e9b5d-e53f-4d81-8bf1-4b88224c4b3f.png)
+![着色器结构](https://user-images.githubusercontent.com/107697535/211990505-a83e9b5d-e53f-4d81-8bf1-4b88224c4b3f.png)
 
 我们首先尝试之前的方法——将每个输出设置为常量以了解它们控制的内容。
 
@@ -33,16 +33,16 @@
 
 - `o0`似乎与轮廓有关，使其变粗或变细（虽然有点难以看到，但可以使用`F9`键在修改前后切换查看）：
 
-  ![image](https://user-images.githubusercontent.com/107697535/211990621-0a6ae9bb-00d8-4da2-b533-bc49e373b2d4.png)
+  ![o0控制轮廓](https://user-images.githubusercontent.com/107697535/211990621-0a6ae9bb-00d8-4da2-b533-bc49e373b2d4.png)
 
 - `o1.xyz`似乎像以前一样对应于RGB颜色，而`w`似乎控制亮度：
 
-  ![image](https://user-images.githubusercontent.com/107697535/211990706-ae3443bf-e591-49a0-a071-6725d806bb0e.png)
-  ![image](https://user-images.githubusercontent.com/107697535/211990739-c4ebdbbe-de56-4f48-a223-6f3dba5c59ce.png)
+  ![o1控制颜色和亮度](https://user-images.githubusercontent.com/107697535/211990706-ae3443bf-e591-49a0-a071-6725d806bb0e.png)
+  ![o1.w控制亮度](https://user-images.githubusercontent.com/107697535/211990739-c4ebdbbe-de56-4f48-a223-6f3dba5c59ce.png)
 
 - `o2`也似乎控制颜色：
 
-  ![image](https://user-images.githubusercontent.com/107697535/211990811-c07390a1-2d01-4d98-b220-8914a03b2b34.png)
+  ![o2控制颜色](https://user-images.githubusercontent.com/107697535/211990811-c07390a1-2d01-4d98-b220-8914a03b2b34.png)
 
 - `o3`到`o5`尚不清楚，但似乎影响线条的粗细。
 
@@ -64,8 +64,8 @@
 
 我们感兴趣的是钟离柱子的发光部分。查看柱子的纹理，可以看到漫反射纹理包含了alpha层之上的发光部分，并且被加载到了槽0（这是从柱子的`hash.json`中的第一个哈希值，或者通过查看创建的mod并看到漫反射被加载为`ps-t0`）：
 
-![image](https://user-images.githubusercontent.com/107697535/211991323-68087da3-c621-4238-a994-50e3859837a5.png)
-![image](https://user-images.githubusercontent.com/107697535/211991357-5a0c0cee-eb64-410c-875f-db1576e107b9.png)
+![漫反射纹理](https://user-images.githubusercontent.com/107697535/211991323-68087da3-c621-4238-a994-50e3859837a5.png)
+![漫反射纹理细节](https://user-images.githubusercontent.com/107697535/211991357-5a0c0cee-eb64-410c-875f-db1576e107b9.png)
 
 因此，我们关注任何涉及变量`t0`的代码部分，因为`t0`对应于漫反射纹理。具体来说，我们最感兴趣的是涉及`w`分量的部分，因为它表示发光部分。
 
@@ -73,7 +73,7 @@
 
 `t0`在着色器中被加载了两次：一次大约在第100行加载到变量`r2`中：
 
-![image](https://user-images.githubusercontent.com/107697535/211991507-ed958308-a38f-40dc-a056-5d663f389052.png)
+![t0加载到r2](https://user-images.githubusercontent.com/107697535/211991507-ed958308-a38f-40dc-a056-5d663f389052.png)
 
 明白了，以下是根据您提供的内容进行的翻译和整理：
 
@@ -81,29 +81,29 @@
 
 并且大约在235行，变量`t0`被加载到变量`r0`中：
 
-![image](https://user-images.githubusercontent.com/107697535/211991578-04bb9823-8bb5-4523-a0f5-2b81e4f32502.png)
+![t0加载到r0](https://user-images.githubusercontent.com/107697535/211991578-04bb9823-8bb5-4523-a0f5-2b81e4f32502.png)
 
 通过阅读代码可以有方法判断哪个是正确的，但实验每个选项也会起作用：
 
 将第一个代码块中的`r2.x`设置为常量：
 
-![image](https://user-images.githubusercontent.com/107697535/211991690-68c079f5-5111-4b09-90ae-e7120338b791.png)
+![r2.x设置为常量](https://user-images.githubusercontent.com/107697535/211991690-68c079f5-5111-4b09-90ae-e7120338b791.png)
 
 这会使柱子变为绿色，但几何效果保持不变：
 
-![image](https://user-images.githubusercontent.com/107697535/211991731-c2bbb878-2a7b-401d-8d79-0020e46e92e5.png)
+![柱子变绿](https://user-images.githubusercontent.com/107697535/211991731-c2bbb878-2a7b-401d-8d79-0020e46e92e5.png)
 
 因此我们应该关注第二个代码块。颜色很可能由一个具有三个分量的变量表示（每个颜色通道一个），而在该块附近最近的是下面三行出现的`r1`：
 
-![image](https://user-images.githubusercontent.com/107697535/211991835-9983b92e-4ee2-4541-b546-2a5a9a560ed8.png)
+![r1变量](https://user-images.githubusercontent.com/107697535/211991835-9983b92e-4ee2-4541-b546-2a5a9a560ed8.png)
 
 如果我们在此处将`r1.x`设置为1：
 
-![image](https://user-images.githubusercontent.com/107697535/211991910-4e13e1e6-ac7c-4b7d-879e-305903c5632a.png)
+![r1.x设置为1](https://user-images.githubusercontent.com/107697535/211991910-4e13e1e6-ac7c-4b7d-879e-305903c5632a.png)
 
 我们得到：
 
-![image](https://user-images.githubusercontent.com/107697535/211991957-54261de6-263f-491b-bfa9-e1cdd4bf7ffd.png)
+![成功改变颜色](https://user-images.githubusercontent.com/107697535/211991957-54261de6-263f-491b-bfa9-e1cdd4bf7ffd.png)
 
 成功！这个`r1`值控制了柱子发光的颜色（我们将红色分量设为0）。
 
@@ -117,31 +117,31 @@
 
 首先，在文件顶部靠近3dmigoto声明的地方定义你想要使用的变量（这里随意选择了180，但理想情况下你应该选择大于100的数字，以免意外干扰游戏使用的变量）：
 
-![image](https://user-images.githubusercontent.com/107697535/211992100-bce019e7-bf54-442e-a4b3-52f856352fb4.png)
+![定义变量](https://user-images.githubusercontent.com/107697535/211992100-bce019e7-bf54-442e-a4b3-52f856352fb4.png)
 
 接下来，在上一部分找到的`t0`行下设置R、G和B：
 
-![image](https://user-images.githubusercontent.com/107697535/211992193-e24ab261-b997-4cb7-9a9c-59e02a9bff5f.png)
+![设置RGB](https://user-images.githubusercontent.com/107697535/211992193-e24ab261-b997-4cb7-9a9c-59e02a9bff5f.png)
 
 （注意：`r1`有一个`x`、`z`和`w`分量而不是`x`、`y`和`z`分量。尽管字母不同，它们仍然对应RGB）
 
 最后，在`.ini`文件中，当看到柱子的`IB`时，我们将设置这三个值：
 
-![image](https://user-images.githubusercontent.com/107697535/211992258-b40caa68-9a4e-4d16-bfd6-63b60ad8e7b5.png)
+![设置.ini文件](https://user-images.githubusercontent.com/107697535/211992258-b40caa68-9a4e-4d16-bfd6-63b60ad8e7b5.png)
 
 （你可以通过使用数字键盘上的`7`/`8`键循环直到找到使柱子消失的那个来找到柱子的`IB`，或者查看`hash.json`文件）：
 
-![image](https://user-images.githubusercontent.com/107697535/211992424-ddbab70d-4fdd-42e8-996b-4c8cde2337f3.png)
+![找到柱子IB](https://user-images.githubusercontent.com/107697535/211992424-ddbab70d-4fdd-42e8-996b-4c8cde2337f3.png)
 
 成功！我们将线条设置为了红色：
 
-![image](https://user-images.githubusercontent.com/107697535/211992488-bc79ec9e-2155-4142-8b00-89cd264c6308.png)
+![线条变红](https://user-images.githubusercontent.com/107697535/211992488-bc79ec9e-2155-4142-8b00-89cd264c6308.png)
 
 仅需更改`.ini`文件中的值，我们就可以将其设置为其他颜色；这会将其设置为紫色：
 
-![image](https://user-images.githubusercontent.com/107697535/211992526-3ad6084c-60b6-402d-b265-d59e9aa09757.png)
+![设置为紫色](https://user-images.githubusercontent.com/107697535/211992526-3ad6084c-60b6-402d-b265-d59e9aa09757.png)
 
-![image](https://user-images.githubusercontent.com/107697535/211992599-f58f70da-1ebb-41c5-8f1f-bf0f690a1c5d.png)
+![紫色效果](https://user-images.githubusercontent.com/107697535/211992599-f58f70da-1ebb-41c5-8f1f-bf0f690a1c5d.png)
 
 但是请注意，这并不是完美的——为了自定义颜色，我们失去了一些动画效果。我将在本教程的最后一部分介绍如何实现动画的方法。
 
